@@ -2,7 +2,8 @@ import uuid, os
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app import models, schemas, auth, rag
+from app import models, schemas, auth
+from app.tasks import process_document_task
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -33,10 +34,11 @@ async def upload_pdf(
     db.add(doc)
     db.commit()
     db.refresh(doc)
+    process_document_task.delay(doc.id)
     return doc
 
-@router.post("/{document_id}/process", response_model=schemas.DocumentOut)
-def process(
+@router.get("/{document_id}/status", response_model=schemas.DocumentOut)
+def get_status(
     document_id: int,
     user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(get_db),
@@ -44,15 +46,6 @@ def process(
     doc = db.query(models.Document).filter(models.Document.id == document_id).first()
     if not doc or doc.user_id != user.id:
         raise HTTPException(404, "Document not found")
-    if doc.status == "ready":
-        return doc
-    path = os.path.join(UPLOAD_DIR, doc.stored_filename)
-    if not os.path.exists(path):
-        raise HTTPException(404, "File missing on disk")
-    with open(path, "rb") as f:
-        pdf_bytes = f.read()
-    rag.process_document(doc.id, pdf_bytes, db)
-    db.refresh(doc)
     return doc
 
 @router.post("/ask", response_model=schemas.AskResponse)
@@ -61,4 +54,5 @@ def ask(
     user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(get_db),
 ):
+    from app import rag
     return rag.answer_question(payload.question, user.id, db)
