@@ -29,6 +29,29 @@ services:
     ports:
       - "6379:6379"
 
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: documind-api
+    depends_on:
+      db:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./uploads:/app/uploads
+    environment:
+      DATABASE_URL: postgresql://documind:documind@db:5432/documind
+      JWT_SECRET: ${JWT_SECRET}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      CELERY_BROKER: amqp://guest:guest@rabbitmq:5672//
+      CELERY_BACKEND: redis://redis:6379/0
+
   worker:
     build:
       context: .

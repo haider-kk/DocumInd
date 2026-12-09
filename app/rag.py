@@ -90,7 +90,6 @@ def answer_question(question: str, user_id: int, db: Session) -> dict:
             {"role": "user", "content": prompt},
         ],
         temperature=0.1,
-        reasoning_effort="low",
     )
     answer = resp.choices[0].message.content
     citations = [{"document_id": c.document_id, "chunk_index": c.chunk_index} for c in results]
