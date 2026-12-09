@@ -1,10 +1,12 @@
 import io
+
 from groq import Groq
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 from sqlalchemy.orm import Session
-from app.config import settings
+
 from app import models
+from app.config import settings
 
 embed_model = SentenceTransformer("all-MiniLM-L6-v2")
 llm_client = Groq(api_key=settings.groq_api_key)

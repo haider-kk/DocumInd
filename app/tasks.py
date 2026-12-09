@@ -1,7 +1,8 @@
 import os
+
+from app import models, rag
 from app.celery_app import celery_app
 from app.database import SessionLocal
-from app import models, rag
 
 UPLOAD_DIR = "uploads"
 
@@ -33,6 +34,6 @@ def process_document_task(self, document_id: int):
         if doc:
             doc.status = "failed"
             db.commit()
-        raise self.retry(exc=exc)
+        raise self.retry(exc=exc) from exc
     finally:
         db.close()

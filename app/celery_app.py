@@ -1,4 +1,5 @@
 import os
+
 from celery import Celery
 
 BROKER = os.getenv("CELERY_BROKER", "amqp://guest:guest@rabbitmq:5672//")

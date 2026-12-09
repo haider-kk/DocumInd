@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+
 from app.routers import auth as auth_router
 from app.routers import documents as docs_router
 

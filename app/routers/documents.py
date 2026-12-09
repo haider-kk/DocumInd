@@ -1,8 +1,11 @@
-import uuid, os
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+import os
+import uuid
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
+
+from app import auth, models, schemas
 from app.database import get_db
-from app import models, schemas, auth
 from app.tasks import process_document_task
 
 router = APIRouter(prefix="/documents", tags=["documents"])

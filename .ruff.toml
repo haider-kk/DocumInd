@@ -1,0 +1,11 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+ignore = [
+    "B008", # Ignore FastAPI Depends in defaults
+    "BLE001", # Ignore blind exception catching
+    "DTZ003", # Ignore utcnow warning
+    "ASYNC230", # Ignore blocking file open in async route
+    "TRY201" # Ignore raise e warning
+]
