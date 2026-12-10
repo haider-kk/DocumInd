@@ -1,53 +1,69 @@
+
+markdown
 # DocuMind
 
-A production-style RAG document Q&A service: upload PDFs, ask questions, get grounded answers with source citations.
+A production-style RAG (Retrieval-Augmented Generation) document Q&A service. Upload PDFs, ask questions, and get grounded answers with source citations.
 
 ## Architecture
 
+```text
 User → FastAPI (JWT auth) → PostgreSQL + pgvector
-                    ↓
-         PDF upload → chunk → embed (local MiniLM) → pgvector
-                    ↓
-         question → embed → cosine search top-5 → Groq Llama → answer + citations
+           ↓
+      PDF upload → chunk → embed (local MiniLM) → pgvector
+           ↓
+      RabbitMQ → Celery Worker
+           ↓
+      question → embed → cosine search top-5 → Groq LLM → answer + citations
+Stack
+API: FastAPI, Pydantic
 
-## Stack
+Auth: JWT (python-jose) + bcrypt
 
-- **API:** FastAPI, Pydantic
-- **Auth:** JWT (python-jose) + bcrypt
-- **Database:** PostgreSQL 16 + pgvector
-- **Embeddings:** sentence-transformers `all-MiniLM-L6-v2` (384-dim, runs locally, zero cost)
-- **LLM:** Groq `openai/gpt-oss-20b` (free tier)
-- **Infra:** Docker Compose
+Database: PostgreSQL 16 + pgvector
 
-## Design decisions
+Embeddings: sentence-transformers all-MiniLM-L6-v2 (384-dim, runs locally, zero API cost)
 
-- **Local embeddings** — no API cost, no data leaves the machine, dimension pinned to model choice.
-- **pgvector instead of a separate vector DB** — one database for relational + vector data, transactional consistency, no extra infra.
-- **Chunk overlap (150 chars)** — prevents sentences being split across chunk boundaries and losing meaning.
-- **User-scoped retrieval** — vector search is filtered by `user_id` so users only ever retrieve from their own documents.
-- **Grounded prompt** — the LLM is instructed to answer only from retrieved context and cite `[doc=X chunk=Y]`, refusing when the answer isn't present.
+LLM: Groq openai/gpt-oss-20b (free tier)
 
-## Run locally
+Async Queue: RabbitMQ + Celery
 
-1. Create `.env` with `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRY_MINUTES`, `GROQ_API_KEY`
-2. `docker compose up -d db`
-3. `docker exec -it documind-db psql -U documind -d documind -c "CREATE EXTENSION IF NOT EXISTS vector;"`
-4. `pip install -r requirements.txt`
-5. `python -c "from app.database import Base, engine; from app import models; Base.metadata.create_all(engine)"`
-6. `uvicorn app.main:app --reload`
-7. Open `http://127.0.0.1:8000/docs`
+Infra: Docker Compose
 
-## API
+CI: GitHub Actions (Ruff linting + Pytest)
 
-- `POST /auth/register` — create user
-- `POST /auth/login` — get JWT
-- `POST /documents/upload` — upload a PDF (auth required)
-- `POST /documents/{id}/process` — extract, chunk, embed, store (temporary; becomes a Celery task on Day 2)
-- `POST /documents/ask` — ask a question, get a cited answer (auth required)
+Key Design Decisions
+Async Ingestion: The /upload endpoint returns in milliseconds. Heavy PDF parsing and embedding runs in a background Celery worker, keeping the API non-blocking.
 
-## Roadmap
+Local Embeddings: Used sentence-transformers for zero API cost and data privacy. The dimension (384) is pinned to the model choice.
 
-- [ ] Celery + RabbitMQ for async ingestion
-- [ ] Full Docker Compose stack (API + worker + broker)
-- [ ] GitHub Actions CI
-- [ ] Cloud deployment
+pgvector: Combined relational data and vector similarity search in a single Postgres database, eliminating the need for a separate vector DB.
+
+User-scoped Retrieval: Vector search is filtered by user_id to ensure users can only retrieve chunks from their own documents.
+
+Grounded Prompt: The LLM is instructed to answer only from the retrieved context and cite [doc=X chunk=Y], refusing to answer if the information isn't present.
+
+Run Locally (One Command)
+Clone the repository and navigate to the folder.
+
+Create a .env file in the root directory:
+
+env
+JWT_SECRET=any-random-string-here
+GROQ_API_KEY=your-groq-api-key
+Build and start the entire stack (API, Worker, Postgres, RabbitMQ, Redis):
+
+bash
+docker compose up -d --build
+Enable the vector extension in the database (first time only):
+
+bash
+docker exec -it documind-db psql -U documind -d documind -c "CREATE EXTENSION IF NOT EXISTS vector;"
+Open the interactive Swagger UI: http://localhost:8000/docs
+
+API Endpoints
+Method	Path	Auth	Description
+POST	/auth/register	No	Create a new user
+POST	/auth/login	No	Get a JWT access token
+POST	/documents/upload	Yes	Upload a PDF (queues background processing)
+GET	/documents/{id}/status	Yes	Poll the processing status (pending / ready)
+POST	/documents/ask	Yes	Ask a question, get a grounded answer with citations
